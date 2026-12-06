@@ -14,6 +14,7 @@ telefon (BLE terminal) ───────────────────
 | Arduino Nano (klon, CH340) | stari bootloader: `arduino:avr:nano:cpu=atmega328old` |
 | BT05 BLE modul | samo BLE (ne HC-05), 9600 baud, PIN `123456` |
 | Servo 360° (kontinualni) | brzina/smer, ne ugao — vidi [Ograničenja](#ograničenja) |
+| IR prijemnik VS1838B + „Car MP3” daljinski | paljenje bez računara i telefona |
 
 ### Povezivanje
 
@@ -24,6 +25,7 @@ telefon (BLE terminal) ───────────────────
 | BT05 VCC / GND | Nano 5V / GND |
 | Servo signal (narandžasta) | Nano **D9** |
 | Servo + (crvena) / − (braon) | Nano 5V / GND |
+| IR prijemnik OUT / GND / VCC | Nano **D4** / **D3** / **D2** (napaja ga kod, 5V i GND su zauzeti) |
 
 BT05 RXD radi na 3.3V; preporuka je delitelj napona na liniji D11 → RXD (1kΩ od D11 do RXD, 2kΩ od RXD do GND).
 
@@ -36,7 +38,7 @@ BT05 RXD radi na 3.3V; preporuka je delitelj napona na liniji D11 → RXD (1kΩ 
 | `prekidac_server.py` | web strana sa dugmićima (Upali/Ugasi/korekcija), poziva `prekidac` |
 | `prekidac.service` | systemd user servis koji drži server upaljenim |
 | `icon-192.png`, `icon-512.png` | ikonice za instalaciju kao aplikacija (PWA) |
-| `bt_test/`, `bt_bridge/`, `bt_listen/`, `servo_sweep/` | pomoćni sketch-evi za dijagnostiku (BT ping, AT komande, test servoa) |
+| `bt_test/`, `bt_bridge/`, `bt_listen/`, `servo_sweep/`, `ir_test/` | pomoćni sketch-evi za dijagnostiku (BT ping, AT komande, test servoa, traženje pinova IR prijemnika) |
 
 ## Komande
 
@@ -51,6 +53,8 @@ BT05 RXD radi na 3.3V; preporuka je delitelj napona na liniji D11 → RXD (1kΩ 
 | `w` / `s` | korak ±5° (do restarta Nana) |
 | `]` / `[` | fino podešavanje brzine smera 1 (do restarta) |
 | `+` / `-` | fino podešavanje brzine smera 2 (do restarta) |
+
+Na daljinskom: **1** = upali, **2** = ugasi, **0** = sredina, **VOL−** / **VOL+** = korekcija `a` / `b`.
 
 Servo na početku pretpostavlja da stoji na strani `2` (na prekidaču), pa prvi `1` ide odmah na drugu stranu.
 

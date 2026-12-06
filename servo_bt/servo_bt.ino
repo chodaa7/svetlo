@@ -1,9 +1,14 @@
 #include <SoftwareSerial.h>
 #include <Servo.h>
+#include <IRremote.hpp>  // koristi Timer2, Servo koristi Timer1: ne smetaju jedno drugom
 
 const int BT_RX_PIN = 10;  // zelena, ide na TXD modula
 const int BT_TX_PIN = 11;  // plava, ide na RXD modula
 const int SERVO_PIN = 9;   // signal (narandzasta) zica servo motora
+const int IR_PIN = 4;      // OUT nozica IR prijemnika (VS1838B)
+// 5V i GND pinovi su zauzeti; prijemnik trosi ~1.5 mA pa ga napajaju susedni pinovi
+const int IR_GND_PIN = 3;  // srednja nozica
+const int IR_VCC_PIN = 2;  // nozica do D2
 
 // shortcut: 360 servo nema senzor polozaja, ugao se pogadja vremenom pa
 // s vremenom malo odluta; za tacan polozaj zameniti obicnim 180 servoom (SG90).
@@ -32,17 +37,50 @@ void moveTo(int target) {
   pos = target;
 }
 
+// "Car MP3" daljinski (NEC): kod dugmeta -> ista komanda kao sa telefona
+char irToChar(uint8_t code) {
+  switch (code) {
+    case 0x0C: return '1';  // 1 = upali
+    case 0x18: return '2';  // 2 = ugasi
+    case 0x16: return '0';  // 0 = sredina
+    case 0x07: return 'a';  // VOL- = korekcija a
+    case 0x15: return 'b';  // VOL+ = korekcija b
+    default: return 0;
+  }
+}
+
 void setup() {
   Serial.begin(9600);
   bt.begin(9600);
+  pinMode(IR_GND_PIN, OUTPUT);
+  digitalWrite(IR_GND_PIN, LOW);
+  pinMode(IR_VCC_PIN, OUTPUT);
+  digitalWrite(IR_VCC_PIN, HIGH);
+  IrReceiver.begin(IR_PIN, DISABLE_LED_FEEDBACK);
   servo.attach(SERVO_PIN);
   servo.write(STOP);
   Serial.println("Servo spreman: 1 / 2 / 0 (sredina)");
 }
 
 void loop() {
-  if (!bt.available()) return;
-  char c = bt.read();
+  char c;
+  if (bt.available()) {
+    c = bt.read();
+  } else if (IrReceiver.decode()) {
+    uint8_t code = IrReceiver.decodedIRData.command;
+    // drzanje dugmeta salje "ponovi" signale: reaguj samo na prvi pritisak
+    bool repeat = IrReceiver.decodedIRData.flags & IRDATA_FLAGS_IS_REPEAT;
+    IrReceiver.resume();
+    if (repeat) return;
+    c = irToChar(code);
+    if (!c) {
+      Serial.print("IR nepoznat kod: 0x");  // za dodavanje novih dugmica
+      Serial.println(code, HEX);
+      return;
+    }
+  } else {
+    return;
+  }
   if (c == '1') moveTo(STEP_DEG);
   else if (c == '2') moveTo(-STEP_DEG);
   else if (c == '0') moveTo(0);
