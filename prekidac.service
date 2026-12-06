@@ -1,0 +1,12 @@
+[Unit]
+Description=Prekidac web (Tailscale) -> BT05 servo
+
+[Service]
+# %h = tvoj kucni folder; prilagodi putanju do repoa
+ExecStart=/usr/bin/python3 "%h/Claude Code/arduino/prekidac_server.py"
+# ako padne (npr. pri paljenju racunara), pokusaj ponovo
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

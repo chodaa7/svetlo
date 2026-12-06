@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Salje komandu BT05 modulu preko BLE (BlueZ D-Bus), npr: prekidac 1
+Komande: 1 / 2 (kraj na kraj), 0 (sredina), a / b (mala korekcija), w / s (korak)"""
+import sys
+import time
+from pathlib import Path
+
+import dbus
+
+# MAC adresa BT05 modula stoji van repoa, u ~/.config/prekidac/mac (npr. AA:BB:CC:DD:EE:FF)
+MAC_FILE = Path.home() / ".config" / "prekidac" / "mac"
+CHAR_UUID = "0000ffe1-0000-1000-8000-00805f9b34fb"
+VALID = set("0123456789abws")
+
+
+def find(objects, iface, pred):
+    for path, ifaces in objects.items():
+        if iface in ifaces and pred(path, ifaces[iface]):
+            return path
+    return None
+
+
+def main():
+    if len(sys.argv) != 2 or sys.argv[1] not in VALID:
+        print("upotreba: prekidac 1|2|0|a|b|w|s", file=sys.stderr)
+        return 2
+    cmd = sys.argv[1]
+    try:
+        mac = MAC_FILE.read_text().strip().upper()
+    except FileNotFoundError:
+        print(f"upisi MAC adresu BT05 modula u {MAC_FILE}", file=sys.stderr)
+        return 1
+
+    bus = dbus.SystemBus()
+    om = dbus.Interface(bus.get_object("org.bluez", "/"), "org.freedesktop.DBus.ObjectManager")
+    dev_path = find(om.GetManagedObjects(), "org.bluez.Device1",
+                    lambda p, d: str(d.get("Address", "")).upper() == mac)
+    if dev_path is None:
+        # BlueZ ga jos ne zna: kratko skeniranje
+        adapter = dbus.Interface(bus.get_object("org.bluez", "/org/bluez/hci0"), "org.bluez.Adapter1")
+        adapter.StartDiscovery()
+        for _ in range(20):
+            time.sleep(0.5)
+            dev_path = find(om.GetManagedObjects(), "org.bluez.Device1",
+                            lambda p, d: str(d.get("Address", "")).upper() == mac)
+            if dev_path:
+                break
+        adapter.StopDiscovery()
+    if dev_path is None:
+        print("BT05 nije pronadjen (je li modul ukljucen?)", file=sys.stderr)
+        return 1
+
+    dev = bus.get_object("org.bluez", dev_path)
+    props = dbus.Interface(dev, "org.freedesktop.DBus.Properties")
+    if not props.Get("org.bluez.Device1", "Connected"):
+        print("povezujem se na BT05 (moze potrajati do 20 s)...", flush=True)
+        try:
+            dbus.Interface(dev, "org.bluez.Device1").Connect(timeout=20)
+        except dbus.DBusException as e:
+            # telefon je mozda povezan na BT05; modul prima samo jednu vezu
+            print(f"nije uspelo povezivanje sa BT05 (da li je telefon povezan?): {e.get_dbus_name()}",
+                  file=sys.stderr)
+            return 1
+
+    char_path = None
+    for _ in range(40):  # cekaj da BlueZ otkrije servise
+        if props.Get("org.bluez.Device1", "ServicesResolved"):
+            char_path = find(om.GetManagedObjects(), "org.bluez.GattCharacteristic1",
+                             lambda p, c: p.startswith(dev_path) and str(c.get("UUID")) == CHAR_UUID)
+            if char_path:
+                break
+        time.sleep(0.25)
+    if char_path is None:
+        print("BT05 povezan, ali karakteristika FFE1 nije nadjena", file=sys.stderr)
+        return 1
+
+    char = dbus.Interface(bus.get_object("org.bluez", char_path), "org.bluez.GattCharacteristic1")
+    char.WriteValue([dbus.Byte(ord(cmd))], {"type": dbus.String("command")})
+    # veza ostaje otvorena, pa je sledeca komanda brza
+    print(f"poslato: {cmd}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
