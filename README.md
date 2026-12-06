@@ -1,10 +1,11 @@
 # Svetlo
 
-Servo motor koji pali i gasi običan zidni prekidač. Komande stižu sa telefona ili računara preko Bluetooth-a (BLE) do Arduina, a sa telefona i sa bilo kog mesta preko Tailscale-a.
+Servo motor koji pali i gasi običan zidni prekidač. Komande stižu IR daljinskim (bez računara i telefona), sa telefona ili računara preko Bluetooth-a (BLE), a sa telefona i sa bilo kog mesta preko Tailscale-a.
 
 ```
-telefon (aplikacija) ──Tailscale/HTTPS──▶ računar ──BLE──▶ BT05 ──▶ Arduino Nano ──▶ servo ──▶ prekidač
-telefon (BLE terminal) ─────────────────────────BLE──▶ BT05 ──▶ ...
+IR daljinski ─────────────────────────────────────IR──▶ Arduino Nano ──▶ servo ──▶ prekidač
+telefon (aplikacija) ──Tailscale/HTTPS──▶ računar ──BLE──▶ BT05 ──▶ Arduino Nano
+telefon (BLE terminal) ─────────────────────────BLE──▶ BT05 ──▶ Arduino Nano
 ```
 
 ## Hardver
@@ -33,7 +34,7 @@ BT05 RXD radi na 3.3V; preporuka je delitelj napona na liniji D11 → RXD (1kΩ 
 
 | Fajl | Šta radi |
 |---|---|
-| `servo_bt/servo_bt.ino` | glavni sketch na Nanu: prima komande sa BT05 i pomera servo |
+| `servo_bt/servo_bt.ino` | glavni sketch na Nanu: prima komande sa BT05 i IR daljinskog i pomera servo |
 | `prekidac` | komanda za računar: šalje jednu komandu BT05-u preko BLE (BlueZ D-Bus) |
 | `prekidac_server.py` | web strana sa dugmićima (Upali/Ugasi/korekcija), poziva `prekidac` |
 | `prekidac.service` | systemd user servis koji drži server upaljenim |
@@ -63,7 +64,7 @@ Servo na početku pretpostavlja da stoji na strani `2` (na prekidaču), pa prvi 
 ### 1. Arduino
 
 ```bash
-arduino-cli lib install Servo
+arduino-cli lib install Servo IRremote
 arduino-cli compile --upload -p /dev/ttyUSB0 --fqbn arduino:avr:nano:cpu=atmega328old servo_bt
 ```
 
@@ -106,5 +107,6 @@ Na telefonu: uključi Tailscale, otvori link, pa **Instaliraj aplikaciju** (Chro
 
 - **Servo od 360° ne zna gde se nalazi.** Ugao se pogađa vremenom okretanja, pa posle više pritisaka malo odluta — ispravlja se sa `a` / `b`. Obični servo od 180° (SG90 / MG90S) bi išao tačno na isti ugao svaki put.
 - **Smer BT05 → telefon ne radi** na ovom klonu (BLE notify ne stiže); za prekidač nije potreban.
-- Računar mora biti uključen i prijavljen da bi aplikacija na telefonu radila.
+- Računar mora biti uključen i prijavljen da bi aplikacija na telefonu radila. Bez računara rade IR daljinski i direktna BLE veza sa telefona (samo u dometu).
+- IR prijemnik se napaja sa D2/D3 (kod ih drži na 5V/GND), jer su pravi 5V i GND pinovi zauzeti; to je u redu samo za male potrošače (~1.5 mA), ne za servo ili modul.
 - Servo sa 5V pina Nana može da „zaglavi“ zbog slabe struje — posebno napajanje 5V (sa zajedničkim GND) to rešava.
