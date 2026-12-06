@@ -92,6 +92,8 @@ tailscale serve --bg http://127.0.0.1:8780
 
 Server sluša samo na `127.0.0.1:8780`; `tailscale serve` ga daje telefonima u tvojoj Tailscale mreži preko HTTPS-a (`https://<racunar>.<tailnet>.ts.net`). Nije dostupno sa interneta.
 
+Svaka komanda traži token (`X-Token`), da prekidač ne bi mogao da pokrene svaki uređaj u Tailscale mreži. Servis ga pravi pri prvom pokretanju u `~/.config/prekidac_token` (chmod 600, van repoa). Prebaci ga na telefon preko Taildrop-a ili ručno (bez QR koda); stranica ga pita pri prvom pritisku i pamti. Pogrešan token se briše i pita ponovo.
+
 Na telefonu: uključi Tailscale, otvori link, pa **Instaliraj aplikaciju** (Chrome) ili **Dodaj na početni ekran** (Safari).
 
 > Xiaomi: Chrome-u treba dozvola **Prečice na početnom ekranu** (Podešavanja → Aplikacije → Chrome → Druge dozvole).

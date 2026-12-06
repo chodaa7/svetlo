@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Web strana sa dugmicima za prekidac, dostupna samo preko Tailscale-a.
 Svako dugme poziva komandu `prekidac` (BLE -> BT05 -> Arduino -> servo)."""
+import hmac
+import os
+import secrets
 import subprocess
 import sys
 import threading
@@ -12,6 +15,27 @@ PORT = 8780
 PREKIDAC = str(Path(__file__).resolve().parent / "prekidac")
 ALLOWED = {"1", "2", "0", "a", "b"}  # samo ove komande sme da posalje telefon
 lock = threading.Lock()  # BT05 prima jednu komandu u isto vreme
+# token van repoa; svaki uredjaj u tailnetu (i stari telefon) bez njega ne sme da pali/gasi
+TOKEN_FILE = Path.home() / ".config" / "prekidac_token"
+
+
+def load_token():
+    try:
+        return TOKEN_FILE.read_text().strip()
+    except FileNotFoundError:
+        tok = secrets.token_urlsafe(18)
+        TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(tok + "\n")
+        return tok
+
+
+TOKEN = ""
+
+
+def token_ok(tok):
+    return bool(TOKEN) and hmac.compare_digest((tok or "").strip().encode(), TOKEN.encode())
 
 PAGE = """<!doctype html>
 <html lang="sr"><head>
@@ -43,12 +67,18 @@ PAGE = """<!doctype html>
 </div>
 <p id="s"></p>
 <script>
+function token() {
+  let t = localStorage.getItem('tok');
+  if (!t) { t = (prompt('Token (~/.config/prekidac_token na racunaru):') || '').trim(); if (t) localStorage.setItem('tok', t); }
+  return t;
+}
 async function send(c) {
   const s = document.getElementById('s');
   document.querySelectorAll('button').forEach(b => b.disabled = true);
   s.textContent = 'saljem...';
   try {
-    const r = await fetch('/cmd/' + c, { method: 'POST' });
+    const r = await fetch('/cmd/' + c, { method: 'POST', headers: { 'X-Token': token() || '' } });
+    if (r.status === 401) localStorage.removeItem('tok');
     s.textContent = await r.text();
   } catch (e) {
     s.textContent = 'nema veze sa racunarom (Tailscale?)';
@@ -102,6 +132,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.path.startswith("/cmd/"):
             return self.reply(404, "nema")
+        if not token_ok(self.headers.get("X-Token")):
+            return self.reply(401, "pogresan token, pritisni ponovo")
         status, text = run_cmd(self.path[len("/cmd/"):])
         self.reply(status, text)
 
@@ -110,6 +142,13 @@ def selftest():
     # odbijanje nepoznatih komandi ne sme nikad da pozove prekidac
     for bad in ["", "w", "s", "12", "1;rm", "../x", "A"]:
         assert run_cmd(bad) == (400, "nepoznata komanda"), bad
+    global TOKEN
+    TOKEN = "abc"
+    assert token_ok("abc") and token_ok(" abc ")
+    for bad in [None, "", "ab", "abcd", "ABC"]:
+        assert not token_ok(bad), bad
+    TOKEN = ""
+    assert not token_ok(""), "prazan token ne sme da prodje"
     print("selftest ok")
 
 
@@ -117,4 +156,5 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--test"]:
         selftest()
     else:
+        TOKEN = load_token()
         ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
